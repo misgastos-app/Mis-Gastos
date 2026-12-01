@@ -234,13 +234,13 @@ textarea{min-height:140px}
 {
 const CATS=[["Comida","#d6127e"],["Supermercado","#1f7a5a"],["Transporte","#2b6cb0"],["Casa","#a8551b"],["Servicios","#6b5bd6"],["Salud","#c0283a"],["Ocio","#d98a00"],["Ropa","#2f8f9d"],["Educación","#5a6b2e"],["Otros","#5d6b73"]];
 const COLOR=Object.fromEntries(CATS);
-const BRANDS=['CAESS','DELSUR','EEO','DEUSEM','CLESA','ANDA','Claro','Tigo','Movistar','Super Selectos','Walmart','La Despensa de Don Juan','Maxi Despensa','PriceSmart','Pollo Campero','Pizza Hut','McDonald\'s','Farmacia San Nicolás','Farmacias Económicas','Farmacia Camila','Puma','Texaco','Uno','Shell','Freund','Vidrí','EPA','Siman','Pastelería Lorena','Pastelería Francesa','Biggest','Burger King','Wendy\'s','Little Caesars','Domino\'s','Subway','Starbucks','Mister Donut','Pollo Real','Pollo Indio','Sarita','Pops','Tropi Burger','Taco Bell','Carl\'s Jr','Papa John\'s','China Wok','Farmacia Brasil','Farmacias Las Américas','Despensa Familiar','Súper Selectos','Office Depot','Almacenes Simán','Almacenes Bomba','Agroferretería','Ferretería Vidrí','Texaco','Gasolinera Uno'];
+const BRANDS=['CAESS','DELSUR','EEO','DEUSEM','CLESA','ANDA','Claro','Tigo','Movistar','Super Selectos','Walmart','La Despensa de Don Juan','Maxi Despensa','PriceSmart','Pollo Campero','Pizza Hut','McDonald\'s','Farmacia San Nicolás','Farmacias Económicas','Farmacia Camila','Puma','Texaco','Uno','Shell','Freund','Vidrí','EPA','Siman','Pastelería Lorena','Pastelería Francesa','Biggest','Burger King','Wendy\'s','Little Caesars','Domino\'s','Subway','Starbucks','Mister Donut','Pollo Real','Pollo Indio','Sarita','Pops','Tropi Burger','Taco Bell','Carl\'s Jr','Papa John\'s','China Wok','Farmacia Brasil','Farmacias Las Américas','Despensa Familiar','Súper Selectos','Office Depot','Almacenes Simán','Almacenes Bomba','Agroferretería','Ferretería Vidrí','Texaco','Gasolinera Uno','Dollarcity','Dollar City','Simán','Prado','Walmart','Despensa Familiar','Super Selectos','Farmacia Medicity','Farmacias Brasil','Unicomer','La Curacao','Tiendas Carrion','Radioshack','Toyota','Puma Energy'];
 const KEYWORDS={
-  Supermercado:['super','selectos','walmart','despensa','maxi','pricesmart','mercado','la colonia','calleja','abarrot'],
+  Supermercado:['super','dollarcity','dollar city','selectos','walmart','despensa','maxi','pricesmart','mercado','la colonia','calleja','abarrot'],
   Comida:['restaurante','pollo','campero','pizza','burger','cafe','café','pupuser','comida','mcdonald','wendy','subway','starbucks','panaderia','panadería','taco','sushi','kfc','alimentos','frozen','limonada','pasteler','desayuno','donut'],
   Transporte:['gasolinera','puma','texaco','shell','uno ','combustible','diesel','gasolina','parqueo','uber','taxi','peaje','llantas'],
   Salud:['farmacia','clinica','clínica','hospital','laboratorio','medic','dental','optica','óptica'],
-  Servicios:['caess','delsur','aes','anda','claro','tigo','movistar','digicel','internet','telefon','agua','energia','energía','cable'],
+  Servicios:['caess','delsur','aes','anda','claro','tigo','movistar','digicel','internet','agua potable','energia','energía','cable','recibo de agua'],
   Casa:['ferreter','vidri','freund',' epa ','muebl','hogar','limpieza'],
   Ropa:['ropa','zapat','calzado','boutique','moda','tienda de ropa','siman','sears','payless'],
   Educación:['libreria','librería','colegio','escuela','universidad','curso','papeler'],
@@ -337,13 +337,19 @@ function forOcr(img){const c=draw(img,1800),x=c.getContext('2d'),d=x.getImageDat
 /* ---------- preparar la foto para el lector: recortar el ticket y pasarlo a blanco y negro ---------- */
 function findReceipt(img){
   const sm=draw(img,480),w=sm.width,h=sm.height,px=sm.getContext('2d').getImageData(0,0,w,h).data;
-  const m=new Uint8Array(w*h);
-  for(let i=0,j=0;i<px.length;i+=4,j++){const r=px[i],g=px[i+1],b=px[i+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);m[j]=(r+g+b)/3>135&&mx-mn<48?1:0}
-  const run=(arr,thr)=>{let best=[0,-1],s=-1;for(let i=0;i<=arr.length;i++){if(i<arr.length&&arr[i]>=thr){if(s<0)s=i}else if(s>=0){if(i-1-s>best[1]-best[0])best=[s,i-1];s=-1}}return best};
+  // el papel es lo más claro de la foto: el umbral se adapta a cada foto (mesa, laptop, tela…)
+  const hist=new Uint32Array(256);for(let i=0;i<px.length;i+=4)hist[(px[i]+px[i+1]+px[i+2])/3|0]++;
+  let acc=0,p95=255;for(let v=255;v>=0;v--){acc+=hist[v];if(acc>=w*h*.05){p95=v;break}}
+  const thr=Math.max(130,Math.min(200,p95-45)),m=new Uint8Array(w*h);
+  for(let i=0,j=0;i<px.length;i+=4,j++){const r=px[i],g=px[i+1],b=px[i+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);m[j]=(r+g+b)/3>thr&&mx-mn<48?1:0}
+  const run=(arr,t)=>{let best=[0,-1],s=-1;for(let i=0;i<=arr.length;i++){if(i<arr.length&&arr[i]>=t){if(s<0)s=i}else if(s>=0){if(i-1-s>best[1]-best[0])best=[s,i-1];s=-1}}return best};
+  // el ticket es la franja donde casi toda la columna es papel (la laptop o la mesa lo son solo en parte)
   const col=new Float32Array(w);for(let x=0;x<w;x++){let c=0;for(let y=0;y<h;y++)c+=m[y*w+x];col[x]=c/h}
-  const [x0,x1]=run(col,.18);if(x1-x0<w*.12)return null;
+  const smooth=(a,k)=>{const o=new Float32Array(a.length);let s2=0;const q=[];for(let i=0;i<a.length+k;i++){if(i<a.length){s2+=a[i];q.push(a[i])}if(q.length>2*k+1)s2-=q.shift();const c=i-k;if(c>=0&&c<a.length)o[c]=s2/q.length}return o};
+  const cs=smooth(col,Math.max(1,w*.015|0)),cmax=Math.max(...cs);if(cmax<.25)return null;
+  const [x0,x1]=run(cs,cmax*.5);if(x1-x0<w*.12)return null;
   const row=new Float32Array(h);for(let y=0;y<h;y++){let c=0;for(let x=x0;x<=x1;x++)c+=m[y*w+x];row[y]=c/(x1-x0+1)}
-  const [y0,y1]=run(row,.35);if(y1-y0<h*.15)return null;
+  const rs=smooth(row,Math.max(2,h*.03|0)),rmax=Math.max(...rs);const [y0,y1]=run(rs,rmax*.3);if(y1-y0<h*.15)return null;
   const sx=img.width/w,sy=img.height/h,px2=.03,py2=.06;
   const X0=Math.max(0,(x0-w*px2)*sx),Y0=Math.max(0,(y0-h*py2)*sy),X1=Math.min(img.width,(x1+1+w*px2)*sx),Y1=Math.min(img.height,(y1+1+h*py2)*sy);
   if((X1-X0)*(Y1-Y0)>img.width*img.height*.9)return null;
@@ -404,7 +410,8 @@ function fuzzyIn(line,word){const L=norm(line).replace(/[^a-z0-9 ]/g,' ').replac
   if((' '+L+' ').includes(' '+w+' '))return true;if(w.length<7)return false;const tol=Math.floor(w.length*.2);
   for(let k=-2;k<=2;k++){const len=w.length+k;for(let i=0;i+len<=L.length;i++)if(lev(L.substr(i,len),w)<=tol)return true}return false}
 function parseTicket(text){
-  const lines=text.split('\n').map(l=>l.trim()).filter(Boolean),out={};
+  const COL=/col[oó]n|colones|¢|\s:?\s?C\s*\d|quetzal|lempira|córdoba|cordoba|\bQ\s?\d|\bL\s?\d/i;
+  const lines=text.split('\n').map(l=>l.trim()).filter(Boolean).filter(l=>!(COL.test(l)&&!/\$|us\$|\$us|usd|d[oó]lar/i.test(l))),out={};
   const amt=/\$?\s?(\d{1,3}(?:[.,]\d{3})*[.,]\d{2}|\d+[.,]\d{2})(?![\d%])/g;
   const amounts=l=>{let v=[...l.matchAll(amt)].map(m=>num(m[1])).filter(isFinite);
     if(!v.length){const m=l.match(/(\d{1,5})\s(\d{2})(?!\d)[^\d]{0,4}$/);if(m)v=[parseFloat(m[1]+'.'+m[2])]}return v};
@@ -413,21 +420,25 @@ function parseTicket(text){
   // Prioridad: "total a pagar" > "total" > lo pagado
   const FINAL=/total\s*a\s*pagar|a\s*pagar|monto\s*total|total\s*pagado|gran\s*total|importe\s*total|total\s*cobrado|total\s*general|neto\s*a\s*pagar/i;
   const PLAIN=/total/i,NOTTOTAL=/sub\s*-?\s*total|sumatoria|iva|exent|gravad|no\s*sujet|retenid|percibid|items|art[ií]culos/i;
-  let fin=null,plain=null,tip=0,paid=0,change=0;
+  let fin=null,plain=null,tip=0,paid=0,change=0;const plains=[];
   lines.forEach((l,i)=>{
     if(FINAL.test(l)){const v=lastAmt(i);if(v!=null&&v<100000)fin=v}
-    else if(PLAIN.test(l)&&!NOTTOTAL.test(l)){const v=lastAmt(i);if(v!=null&&v<100000&&(plain==null||v>plain))plain=v}
+    else if(PLAIN.test(l)&&!NOTTOTAL.test(l)){const v=lastAmt(i);if(v!=null&&v<100000){plains.push(v);if(plain==null||v>plain)plain=v}}
     else if(/servicio|propina|tip\b/i.test(l)&&!/%\s*$/.test(l)){const v=lastAmt(i);if(v!=null&&v<10000)tip=Math.max(tip,v)}
     if(/cambio|vuelto/i.test(l)){const v=lastAmt(i);if(v)change+=v}
     else if(/tarjeta|cr[eé]dito|d[eé]bito|transferencia|remesa|efectivo|pago\s|cheque|visa|mastercard/i.test(l)&&!FINAL.test(l)){const v=lastAmt(i);if(v)paid+=v}});
   const pct=lines.map(l=>/servicio|propina/i.test(l)&&l.match(/(\d{1,2})\s*%/)).find(Boolean);
   if(pct&&plain!=null){const calc=Math.round(plain*+pct[1])/100;if(!tip||Math.abs(tip-calc)>.06)tip=calc}
   if(fin!=null&&plain!=null&&tip&&Math.abs(fin-(plain+tip))>.06&&Math.abs(fin-plain)>.06&&(fin<plain||fin>(plain+tip)*1.5))fin=null;
-  let total=fin??(plain!=null?Math.round((plain+tip)*100)/100:null);
   const net=Math.round((paid-change)*100)/100;
-  if(net>0&&(total==null||(net>total&&net<=total*1.3)))total=net;
-  if(total==null){const all=lines.flatMap(l=>[...l.matchAll(amt)].map(m=>num(m[1]))).filter(v=>isFinite(v)&&v>0&&v<100000),cnt={};all.forEach(v=>cnt[v]=(cnt[v]||0)+1);
-    const rep2=Object.entries(cnt).filter(e=>e[1]>=2).sort((a,b)=>b[1]-a[1]||b[0]-a[0]);if(rep2.length)total=+rep2[0][0]}
+  if(fin==null&&net>0&&plains.includes(net))plain=net;
+  let total=fin??(plain!=null?Math.round((plain+tip)*100)/100:null);
+  const all=lines.flatMap(l=>[...l.matchAll(amt)].map(m=>num(m[1]))).filter(v=>isFinite(v)&&v>0&&v<100000),cnt={};all.forEach(v=>cnt[v]=(cnt[v]||0)+1);
+  const hasChangeLine=lines.some(l=>/cambio|vuelto/i.test(l)),netOk=net>0&&(change>0||!hasChangeLine);
+  if(netOk&&(total==null||(net>total&&net<=total*1.3)))total=net;
+  // sin línea de total: el monto más alto que se repite (suma, total, pagado…), nunca el precio de un producto suelto
+  if(total==null){const reps=Object.keys(cnt).filter(k=>cnt[k]>=2).map(Number);if(reps.length)total=Math.max(...reps)}
+  if(total==null&&net>0)total=net;
   if(total!=null)out.total=total;
   if(tip&&total&&total>tip)out.propina=tip;
   // Fecha (acepta espacios alrededor de / - .)
@@ -441,15 +452,15 @@ function parseTicket(text){
     if(m&&!ok(y,mo,d)&&mo>=1&&mo<=12&&d>=1&&d<=31&&/fecha|emisi|generaci/i.test((lines[i-1]||'')+' '+l)){y=now.getFullYear();if(new Date(y,mo-1,d)>now)y--}
     if(m&&ok(y,mo,d)){out.fecha=y+'-'+pad(mo)+'-'+pad(d);break}}
   // Comercio
-  const skip=/factura|comprobante|cr[eé]dito fiscal|consumidor final|documento|\bdte\b|receptor|raz[oó]n social|ticket|recibo|nit|nrc|tel|fecha|caja|cliente|direcc|www|@|giro|total|monto|iva|pagar|concepto|cargo|saldo|efectivo|cambio|avenida|calle|colonia|boulevard|blvd|casa matriz|sucursal|frente|contiguo|correo|c[oó]digo/i;
+  const skip=/e-?mail|emil|correo|\.com|\.net|\.sv|factura|comprobante|constancia|entrega de|mercader|sucursal|codigo|n[uú]mero|sello|cr[eé]dito fiscal|consumidor final|documento|\bdte\b|receptor|raz[oó]n social|ticket|recibo|nit|nrc|tel|fecha|caja|cliente|direcc|www|@|giro|total|monto|iva|pagar|concepto|cargo|saldo|efectivo|cambio|avenida|calle|colonia|boulevard|blvd|casa matriz|sucursal|frente|contiguo|correo|c[oó]digo/i;
   const head=lines.slice(0,10);
-  const brand=BRANDS.find(b=>head.some(l=>fuzzyIn(l,b)))||BRANDS.find(b=>b.length>=4&&(' '+norm(text).replace(/[^a-z0-9]+/g,' ')+' ').includes(' '+norm(b).replace(/[^a-z0-9]+/g,' ')+' '));
+    const brand=BRANDS.find(b=>head.some(l=>fuzzyIn(l,b)))||BRANDS.find(b=>{const nb=norm(b).replace(/[^a-z0-9]/g,'');if(nb.length<5)return false;return lines.some(l=>{if(!/@|\.com|\.sv|\.net|www|e-?mail|emil|correo/i.test(l))return false;const L=norm(l).replace(/[^a-z0-9]/g,'');if(L.includes(nb))return true;if(nb.length<6)return false;const tol=Math.floor(nb.length*.2);for(let k=-1;k<=1;k++){const len=nb.length+k;for(let i=0;i+len<=L.length;i++)if(lev(L.substr(i,len),nb)<=tol)return true}return false})})||BRANDS.find(b=>b.length>=4&&(' '+norm(text).replace(/[^a-z0-9]+/g,' ')+' ').includes(' '+norm(b).replace(/[^a-z0-9]+/g,' ')+' '));
   const suc=head.find(l=>/sucursal/i.test(l)&&/[a-z]{4,}.*sucursal/i.test(l));
   const segs=[];lines.slice(0,8).forEach((l,k)=>l.split(/\s{3,}/).forEach(t=>segs.push([t.trim(),k])));
   const score=([l,k])=>{const le=(l.match(/[a-záéíóúñ]/gi)||[]).length,ch=l.replace(/\s/g,'').length||1;return le/ch*(le>=5?1:.5)*(1-.08*k)};
   const cands=segs.filter(([l])=>/[a-záéíóúñ]{4,}/i.test(l)&&(l.match(/[aeiouáéíóú]/gi)||[]).length>=2&&!skip.test(l)&&!/\d{4,}/.test(l));
   const name=brand||(suc?suc.replace(/\s*sucursal.*$/i,''):(cands.sort((a,b)=>score(b)-score(a))[0]||[])[0]);
-  if(brand)out.comercio=brand;
+  if(brand){out.comercio=brand;out.marca=true}
   else if(name){let c=name.replace(/[^a-záéíóúñ0-9&.' -]/gi,' ').replace(/\s+/g,' ').trim().split(' ').filter((w,k,a)=>!(k===a.length-1&&w.replace(/[^a-z]/gi,'').length<3)).join(' ');
     c=c.replace(/[,\s]+s\.?\s?a\.?(\s+de\s+c\.?\s?v\.?|\s+de)?\.?$/i,'').replace(/[,\s]+(s\.?\s?a\.?\s?s|ltda|inc)\.?$/i,'').trim();
     if(c.length>=3)out.comercio=c.toLowerCase().replace(/(^|\s)\S/g,ch=>ch.toUpperCase()).slice(0,60)}
@@ -465,13 +476,23 @@ function parseTicket(text){
     while(ws.length&&STOP.test(ws[0]))ws.shift();while(ws.length&&STOP.test(ws[ws.length-1]))ws.pop();
     const real=ws.filter(w=>!STOP.test(w));t=ws.join(' ');
     if(real.length>=2||(real[0]||'').length>=5||((real[0]||'').length>=4&&/\d+[.,]\d{2}/.test(l))){t=t.toLowerCase();if(!items.includes(t))items.push(t)}}
+  if(!items.length){const META=/c[oó]digo|control|sello|recepci|nombre|mbre|consumidor|tipo|docum|cliente|lientes|fecha|caja|cajer|nit|nrc|tel[eé]f|e-?mail|emil|correo|direcc|sucursal|giro|constancia|documento|factura|comprobante|generaci|dte/i;
+    const tEnd=lines.findIndex(l=>/ventas?\s+gravad|sumas?\b|sub\s*-?\s*total|total|exent/i.test(l));
+    let st=-1;for(let i=0;i<(tEnd<0?lines.length:tEnd);i++)if(META.test(lines[i]))st=i;
+    if(tEnd>st+1&&tEnd-st<=14)for(let i=st+1;i<tEnd;i++){const l=lines[i];if(itemSkip.test(l))continue;
+      let t=l.replace(/\$?\s?\d+[.,]?\d*/g,' ').replace(/\b(x|c\/u|p\/|ml|g|kg|lb|oz|un|und)\b/gi,' ').replace(/[^a-záéíóúñ ]/gi,' ').replace(/\s+/g,' ').trim();
+      const ws=t.split(' ').filter(w=>w.length>=3&&/[aeiouáéíóú]/i.test(w)||/^(de|la|el|y|con|para)$/i.test(w));const real=ws.filter(w=>w.length>=3);
+      if(real.length>=2||(real[0]||'').length>=5){t=ws.join(' ').toLowerCase();if(!items.includes(t))items.push(t)}}}
   if(items.length){let dsc=items.slice(0,3).join(', ');if(items.length>3)dsc+=' y '+(items.length-3)+' más';out.descripcion=dsc.charAt(0).toUpperCase()+dsc.slice(1)}
   // Categoría: primero el giro y las pistas fuertes
   const low=' '+text.toLowerCase()+' ',giro=(lines.find(l=>/giro|actividad/i.test(l))||'').toLowerCase();
-  if(out.propina||/restaurante|comida|alimentos preparados|cafeter|bebidas/.test(giro))out.categoria='Comida';
+  const byName=out.comercio&&Object.entries(KEYWORDS).find(([c,ks])=>ks.some(k=>norm(out.comercio).includes(norm(k).trim())));
+  if(byName)out.categoria=byName[0];
+  else if(out.propina||/restaurante|comida|alimentos preparados|cafeter|bebidas/.test(giro))out.categoria='Comida';
   else{const src=giro.length>10?giro:low;
-    for(const [c,ks] of Object.entries(KEYWORDS))if(ks.some(k=>src.includes(k))){out.categoria=c;break}
-    if(!out.categoria&&src!==low)for(const [c,ks] of Object.entries(KEYWORDS))if(ks.some(k=>low.includes(k))){out.categoria=c;break}}
+    const kw=(t,k)=>new RegExp('(^|[^a-záéíóúñ])'+k.trim().replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).test(t);
+    for(const [c,ks] of Object.entries(KEYWORDS))if(ks.some(k=>kw(src,k))){out.categoria=c;break}
+    if(!out.categoria&&src!==low)for(const [c,ks] of Object.entries(KEYWORDS))if(ks.some(k=>kw(low,k))){out.categoria=c;break}}
   return out}
 async function readTicket(canvas,pdfText){
   status('Preparando el lector…',0);
@@ -480,6 +501,8 @@ async function readTicket(canvas,pdfText){
     else{const w=await getOcr(),psm=async m=>{try{await w.setParameters({tessedit_pageseg_mode:m})}catch(e){}};
       await psm('4');const d1=(await w.recognize(canvas,{},{text:true,blocks:true})).data,w1=d1.words||[];
       r=parseTicket(w1.length?rebuildLines(w1):(d1.text||''));
+      const good=w1.filter(x=>(x.confidence??100)>=60);
+      if(good.length>10){const rc=parseTicket(rebuildLines(good));if(rc.descripcion)r.descripcion=rc.descripcion;else delete r.descripcion;if(!r.comercio&&rc.comercio)r.comercio=rc.comercio}
       const r0=parseTicket(d1.text||'');for(const k in r0)if(r[k]==null)r[k]=r0[k];
       const extra=async(img2,m,msg)=>{status(msg,0);await psm(m);const d2=(await w.recognize(img2,{},{text:true,blocks:true})).data;await psm('4');
         const r2=parseTicket(rebuildLines(mergeReads(w1,d2.words||[])));
